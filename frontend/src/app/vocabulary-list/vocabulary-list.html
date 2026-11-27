@@ -1,0 +1,75 @@
+<section class="card">
+  <h2>Add a new word</h2>
+  <form class="add-form" (submit)="$event.preventDefault(); onAdd(word, translation)">
+    <label>
+      <span>English word or phrase</span>
+      <input #word type="text" placeholder="e.g. ubiquitous" autocomplete="off" required />
+    </label>
+    <label>
+      <span>Translation</span>
+      <input #translation type="text" placeholder="e.g. allgegenwärtig" autocomplete="off" required />
+    </label>
+    <button type="submit" class="btn btn-primary">Add word</button>
+  </form>
+</section>
+
+@if (error()) {
+  <div class="alert" role="alert">
+    <span>{{ error() }}</span>
+    <button type="button" class="alert-close" aria-label="Dismiss" (click)="dismissError()">×</button>
+  </div>
+}
+
+<section class="card">
+  <div class="card-head">
+    <h2>My vocabulary</h2>
+    @if (loaded()) {
+      <span class="badge">{{ entries().length }} {{ entries().length === 1 ? 'word' : 'words' }}</span>
+    }
+  </div>
+
+  @if (!loaded()) {
+    <p class="muted">Loading…</p>
+  } @else if (entries().length === 0 && !error()) {
+    <div class="empty">
+      <p><strong>No words yet.</strong></p>
+      <p class="muted">Add your first word above to get started.</p>
+    </div>
+  } @else if (entries().length > 0) {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Word</th>
+            <th>Translation</th>
+            <th>Added</th>
+            <th class="actions-col"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (entry of entries(); track entry.id) {
+            <tr>
+              @if (editingId() === entry.id) {
+                <td><input #editWord type="text" [value]="entry.word" aria-label="Word" (keydown.enter)="saveEdit(entry.id, editWord.value, editTranslation.value)" (keydown.escape)="cancelEdit()" /></td>
+                <td><input #editTranslation type="text" [value]="entry.translation" aria-label="Translation" (keydown.enter)="saveEdit(entry.id, editWord.value, editTranslation.value)" (keydown.escape)="cancelEdit()" /></td>
+                <td class="date">{{ entry.created_at | date: 'dd.MM.yyyy' }}</td>
+                <td class="actions">
+                  <button type="button" class="btn btn-primary btn-sm" (click)="saveEdit(entry.id, editWord.value, editTranslation.value)">Save</button>
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="cancelEdit()">Cancel</button>
+                </td>
+              } @else {
+                <td class="word">{{ entry.word }}</td>
+                <td>{{ entry.translation }}</td>
+                <td class="date">{{ entry.created_at | date: 'dd.MM.yyyy' }}</td>
+                <td class="actions">
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="startEdit(entry.id)">Edit</button>
+                  <button type="button" class="btn btn-danger btn-sm" (click)="deleteEntry(entry)">Delete</button>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

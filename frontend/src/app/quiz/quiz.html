@@ -1,0 +1,125 @@
+<section class="card quiz">
+  @if (!loaded()) {
+    <p class="muted">Loading…</p>
+  } @else if (loadError()) {
+    <div class="alert" role="alert">
+      <span>Cannot reach the server. Is the backend running?</span>
+    </div>
+  } @else {
+    @switch (phase()) {
+      @case ('setup') {
+        <h2>Test your vocabulary</h2>
+        <p class="muted intro">
+          Pick the right translation. Each round has {{ roundSize() }} questions with four possible answers.
+        </p>
+
+        <div class="direction" role="group" aria-label="Quiz direction">
+          @for (d of directions; track d.id) {
+            <button
+              type="button"
+              class="seg"
+              [class.active]="direction() === d.id"
+              [attr.aria-pressed]="direction() === d.id"
+              (click)="direction.set(d.id)"
+            >
+              {{ d.label }}
+            </button>
+          }
+        </div>
+
+        @if (!canStart()) {
+          <p class="hint">Add at least {{ minWords }} words on the Vocabulary tab to start a quiz.</p>
+        }
+        <button type="button" class="btn btn-primary start" [disabled]="!canStart()" (click)="start()">
+          Start quiz
+        </button>
+      }
+
+      @case ('running') {
+        <div class="card-head">
+          <span class="badge">{{ languageLabel(current()) }}</span>
+          <span class="muted counter">Question {{ index() + 1 }} of {{ questions().length }} · {{ score() }} correct</span>
+        </div>
+        <div
+          class="progress"
+          role="progressbar"
+          aria-label="Quiz progress"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          [attr.aria-valuenow]="progress()"
+        >
+          <div class="bar" [style.width.%]="progress()"></div>
+        </div>
+
+        <p class="question-label">
+          {{ current().from === 'en' ? 'What is the German translation of' : 'Which English word or phrase means' }}
+        </p>
+        <p class="prompt">{{ current().prompt }}</p>
+
+        <div class="options">
+          @for (option of current().options; track option; let i = $index) {
+            <button
+              type="button"
+              class="option"
+              [class.correct]="optionState(option) === 'correct'"
+              [class.wrong]="optionState(option) === 'wrong'"
+              [class.dimmed]="optionState(option) === 'dimmed'"
+              [attr.aria-disabled]="selected() !== null"
+              (click)="answer(option)"
+            >
+              <span class="key" aria-hidden="true">{{ i + 1 }}</span>
+              <span class="label">{{ option }}</span>
+              @if (optionState(option) === 'correct') {
+                <span class="mark" aria-label="correct answer">✓</span>
+              } @else if (optionState(option) === 'wrong') {
+                <span class="mark" aria-label="your answer, wrong">✗</span>
+              }
+            </button>
+          }
+        </div>
+
+        @if (selected() !== null) {
+          <div class="feedback" [class.ok]="wasCorrect()" [class.bad]="!wasCorrect()" role="status">
+            <strong>{{ wasCorrect() ? 'Correct!' : 'Not quite.' }}</strong>
+            @if (!wasCorrect()) {
+              <span>Correct: {{ current().acceptable.join(' / ') }}</span>
+            }
+          </div>
+          <button #nextBtn type="button" class="btn btn-primary next" (click)="next()">
+            {{ isLast() ? 'See results' : 'Next question' }}
+          </button>
+        } @else {
+          <p class="muted tip">Tip: press 1–{{ current().options.length }} on your keyboard to answer.</p>
+        }
+      }
+
+      @case ('done') {
+        <div class="result">
+          <p class="score">{{ score() }} / {{ questions().length }}</p>
+          <p class="percent">{{ percent() }}% correct</p>
+          <p class="muted">{{ resultMessage() }}</p>
+        </div>
+
+        @if (missed().length > 0) {
+          <h2 class="missed-title">Words to review</h2>
+          <ul class="missed">
+            @for (m of missed(); track m.question.prompt) {
+              <li>
+                <span class="m-prompt">{{ m.question.prompt }}</span>
+                <span class="m-answer">{{ m.question.acceptable.join(' / ') }}</span>
+                <span class="m-yours muted">your answer: {{ m.selected }}</span>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="perfect">Perfect round, no mistakes!</p>
+        }
+
+        <div class="result-actions">
+          <button type="button" class="btn btn-primary" (click)="start()">Play again</button>
+          <button type="button" class="btn btn-ghost" (click)="backToSetup()">Change settings</button>
+        </div>
+      }
+    }
+  }
+</section>

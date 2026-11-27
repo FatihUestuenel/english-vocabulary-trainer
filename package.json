@@ -1,0 +1,20 @@
+{
+  "name": "okr-fullstack-app",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "db:up": "docker-compose up -d db",
+    "db:down": "docker-compose down",
+    "backend:up": "npm run dev --workspace=backend",
+    "frontend:up": "npm run start --workspace=frontend"
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.6.0": true,
+    "esbuild@0.28.2": true,
+    "lmdb@3.5.6": true,
+    "msgpackr-extract@3.0.4": true
+  }
+}

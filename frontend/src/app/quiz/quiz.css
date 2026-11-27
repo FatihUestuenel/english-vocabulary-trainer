@@ -1,0 +1,274 @@
+.intro {
+  margin: -0.5rem 0 1.25rem;
+}
+
+.direction {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: #f3f4f6;
+  border-radius: 10px;
+  margin-bottom: 1.25rem;
+}
+
+.seg {
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: #4b5563;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.seg:hover {
+  color: #111827;
+}
+
+.seg.active {
+  background: #fff;
+  color: var(--primary);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.1);
+}
+
+.seg:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.hint {
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 0.6rem 0.9rem;
+  margin: 0 0 1rem;
+}
+
+.start,
+.next {
+  display: block;
+}
+
+.counter {
+  font-size: 0.85rem;
+}
+
+/* Progress */
+.progress {
+  height: 6px;
+  background: #e5e7eb;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 1.5rem;
+}
+
+.bar {
+  height: 100%;
+  background: var(--primary);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+/* Question */
+.question-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.prompt {
+  margin: 0.25rem 0 1.5rem;
+  font-size: 1.8rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #111827;
+  overflow-wrap: anywhere;
+}
+
+.options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.25rem;
+  text-align: left;
+  font: inherit;
+  color: #1f2937;
+  background: #fff;
+  border: 1.5px solid #d1d5db;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+}
+
+.option:hover:not([aria-disabled='true']) {
+  border-color: var(--primary);
+  background: #fafbff;
+}
+
+.option:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.option[aria-disabled='true'] {
+  cursor: default;
+}
+
+.key {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+  background: #f3f4f6;
+  border-radius: 6px;
+}
+
+.label {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.mark {
+  flex: none;
+  font-weight: 700;
+}
+
+.option.correct {
+  border-color: var(--success);
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.option.wrong {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.option.dimmed {
+  opacity: 0.55;
+}
+
+.feedback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.7rem 1rem;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+}
+
+.feedback.ok {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.feedback.bad {
+  background: var(--danger-bg);
+  color: #991b1b;
+}
+
+.tip {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+/* Result */
+.result {
+  text-align: center;
+  padding: 1rem 0 1.5rem;
+}
+
+.result p {
+  margin: 0;
+}
+
+.score {
+  font-size: 3rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--primary);
+}
+
+.percent {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.missed-title {
+  margin-top: 0.5rem;
+}
+
+.missed {
+  list-style: none;
+  margin: 0 0 1.5rem;
+  padding: 0;
+}
+
+.missed li {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.15rem 1rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid #f1f2f6;
+}
+
+.m-prompt {
+  font-weight: 600;
+}
+
+.m-answer {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.m-yours {
+  grid-column: 1 / -1;
+  font-size: 0.85rem;
+}
+
+.perfect {
+  text-align: center;
+  color: var(--success);
+  font-weight: 600;
+  margin: 0 0 1.5rem;
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  .options {
+    grid-template-columns: 1fr;
+  }
+
+  .prompt {
+    font-size: 1.5rem;
+  }
+
+  .missed li {
+    grid-template-columns: 1fr;
+  }
+}

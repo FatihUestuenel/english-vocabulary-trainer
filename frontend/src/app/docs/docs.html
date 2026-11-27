@@ -1,0 +1,241 @@
+<article class="card docs" lang="de">
+  <p class="lead">
+    Containerisierte Full-Stack-Anwendung zur Verwaltung einer englisch-deutschen Vokabelliste (CRUD) mit
+    Quiz zum Üben. Die gesamte Anwendung (Datenbank, Backend, Frontend) startet mit
+    <code>docker-compose up</code>. Auf dem Rechner wird nur Docker benötigt.
+  </p>
+
+  <nav class="toc" aria-label="Auf dieser Seite">
+    <a href="#architecture" (click)="$event.preventDefault(); scrollTo('architecture')">Architektur</a>
+    <a href="#database" (click)="$event.preventDefault(); scrollTo('database')">Datenbank</a>
+    <a href="#backend" (click)="$event.preventDefault(); scrollTo('backend')">Backend</a>
+    <a href="#frontend" (click)="$event.preventDefault(); scrollTo('frontend')">Frontend</a>
+    <a href="#docker" (click)="$event.preventDefault(); scrollTo('docker')">Docker</a>
+    <a href="#config" (click)="$event.preventDefault(); scrollTo('config')">Konfiguration</a>
+    <a href="#tests" (click)="$event.preventDefault(); scrollTo('tests')">Tests</a>
+    <a href="#limits" (click)="$event.preventDefault(); scrollTo('limits')">Einschränkungen</a>
+  </nav>
+
+  <h2>1. Überblick</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Schicht</th><th>Technologie</th><th>Rolle</th></tr></thead>
+      <tbody>
+        <tr><td>Datenbank</td><td>PostgreSQL 16 (Image <code>postgres:16-alpine</code>)</td><td>speichert die Vokabeln</td></tr>
+        <tr><td>Backend</td><td>Node.js 24, Express 4, TypeScript, <code>pg</code></td><td>REST-API, greift auf die Datenbank zu</td></tr>
+        <tr><td>Frontend</td><td>Angular 22 (Standalone-Komponenten, Signals), ausgeliefert über nginx</td><td>Weboberfläche: Liste, Quiz, Dokumentation</td></tr>
+        <tr><td>Orchestrierung</td><td>Docker Compose</td><td>startet und verbindet die drei Container</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="architecture">2. Architektur und Datenfluss</h2>
+  <pre class="diagram" aria-label="Architekturdiagramm">Browser (Host)
+  │  1. Seite laden                 http://localhost:4200
+  ▼
+┌──────────────────────┐
+│ frontend (nginx:80)  │  liefert nur statische Dateien (HTML/JS/CSS)
+└──────────────────────┘
+  │  2. API-Aufrufe aus dem Browser   http://localhost:3000/api/vocabulary
+  ▼
+┌──────────────────────┐
+│ backend (Express)    │  Port 3000, CORS aktiv
+└──────────────────────┘
+  │  3. SQL über das interne Docker-Netzwerk   Host "db", Port 5432
+  ▼
+┌──────────────────────┐
+│ db (PostgreSQL)      │  Daten im Volume "db_data"
+└──────────────────────┘</pre>
+  <p><strong>Wichtig für das Verständnis:</strong></p>
+  <ul>
+    <li>Der Frontend-Container führt keinen Anwendungscode aus. nginx liefert nur die fertig gebauten Angular-Dateien. Die API-Aufrufe sendet der <strong>Browser</strong> auf dem Host-Rechner, nicht der Container.</li>
+    <li>Deshalb muss der Backend-Port 3000 auf den Host veröffentlicht sein, und das Frontend ruft <code>http://localhost:3000</code> auf.</li>
+    <li>Frontend (Port 4200) und Backend (Port 3000) haben unterschiedliche Origins. Der Browser würde die Antworten blockieren, deshalb aktiviert das Backend <strong>CORS</strong>.</li>
+    <li>Das Backend erreicht die Datenbank nicht über <code>localhost</code>, sondern über den Compose-Dienstnamen <code>db</code> (<code>DB_HOST=db</code>). Docker Compose legt ein gemeinsames Netzwerk an, in dem sich Container über ihren Dienstnamen finden.</li>
+  </ul>
+
+  <h3>Projektstruktur</h3>
+  <pre class="diagram" aria-label="Projektstruktur">okr-fullstack-app/
+├── docker-compose.yml        Definition der drei Dienste
+├── .dockerignore             schließt node_modules, dist, .angular, .git vom Build aus
+├── package.json              npm-Workspace-Wurzel mit Skripten
+├── package-lock.json         gemeinsame Lock-Datei für beide Workspaces
+├── db/init.sql               Schema und Startdaten
+├── backend/
+│   ├── Dockerfile
+│   └── src/  index.ts (Routen), db.ts (Connection-Pool)
+├── frontend/
+│   ├── Dockerfile
+│   └── src/app/
+│       ├── app.*                 Hülle mit den drei Tabs
+│       ├── vocabulary.service.ts HTTP-Zugriff auf die API
+│       ├── vocabulary-list/      Ansicht "Vocabulary"
+│       ├── quiz/                 Ansicht "Quiz" und Fragenlogik
+│       └── docs/                 Ansicht "Documentation"
+├── start.bat / stop.bat      Doppelklick-Start und -Stopp unter Windows
+└── README.md, SETUP.md, TECHNICAL_DESCRIPTION.md</pre>
+  <p>Backend und Frontend sind als <strong>npm Workspaces</strong> in einem Repository organisiert. Dadurch genügt ein <code>npm install</code> im Hauptordner, und beide Teile teilen sich eine <code>package-lock.json</code>.</p>
+
+  <h2 id="database">3. Datenbank</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Spalte</th><th>Typ</th><th>Beschreibung</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>SERIAL PRIMARY KEY</code></td><td>automatisch vergebene ID</td></tr>
+        <tr><td><code>word</code></td><td><code>TEXT NOT NULL</code></td><td>englisches Wort oder Phrase</td></tr>
+        <tr><td><code>translation</code></td><td><code>TEXT NOT NULL</code></td><td>deutsche Übersetzung</td></tr>
+        <tr><td><code>created_at</code></td><td><code>TIMESTAMPTZ DEFAULT now()</code></td><td>Anlegezeitpunkt</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul>
+    <li><strong>Startdaten:</strong> 4 Beispielwörter plus 127 Wörter auf B1-Niveau. Die Auswahl wurde gegen die offizielle B1 Preliminary Vocabulary List von Cambridge English (2025) geprüft. Die deutschen Übersetzungen wurden für dieses Projekt selbst verfasst. Der <code>INSERT</code> ist idempotent (<code>WHERE NOT EXISTS</code>), ein erneutes Ausführen erzeugt keine Duplikate.</li>
+    <li><strong>Initialisierung:</strong> <code>db/init.sql</code> ist nach <code>/docker-entrypoint-initdb.d/</code> eingebunden. Das offizielle Postgres-Image führt Skripte aus diesem Ordner nur beim allerersten Start aus, wenn das Datenverzeichnis leer ist. Änderungen an der Datei wirken erst nach <code>docker-compose down -v</code>.</li>
+    <li><strong>Persistenz:</strong> Die Daten liegen im benannten Volume <code>db_data</code> und bleiben bei <code>docker-compose down</code> erhalten. Sie gehen nur bei <code>down -v</code> verloren.</li>
+  </ul>
+
+  <h2 id="backend">4. Backend</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Methode</th><th>Pfad</th><th>Funktion</th><th>Antworten</th></tr></thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/api/health</code></td><td>Lebenszeichen</td><td>200</td></tr>
+        <tr><td>GET</td><td><code>/api/vocabulary</code></td><td>alle Einträge, neueste zuerst</td><td>200</td></tr>
+        <tr><td>POST</td><td><code>/api/vocabulary</code></td><td>Eintrag anlegen</td><td>201, 400</td></tr>
+        <tr><td>PUT</td><td><code>/api/vocabulary/:id</code></td><td>Eintrag ändern</td><td>200, 400, 404</td></tr>
+        <tr><td>DELETE</td><td><code>/api/vocabulary/:id</code></td><td>Eintrag löschen</td><td>204, 400, 404</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul>
+    <li><strong>SQL-Injection-Schutz:</strong> Alle Abfragen sind parametrisiert, nie per String-Verkettung gebaut.</li>
+    <li><strong>Validierung auf dem Server:</strong> Wörter werden auf Typ und Inhalt geprüft und getrimmt. Die Prüfung im Frontend ist nur eine Hilfe, das Backend verlässt sich nicht darauf.</li>
+    <li><strong>Connection-Pool:</strong> <code>db.ts</code> nutzt einen <code>pg</code>-Pool. Die Verbindungsdaten kommen aus Umgebungsvariablen und haben Standardwerte für die lokale Entwicklung.</li>
+    <li><strong>ES-Module mit TypeScript:</strong> Das Backend nutzt <code>"type": "module"</code> und <code>NodeNext</code>. Daher müssen relative Imports die Endung <code>.js</code> tragen, auch wenn die Quelldatei <code>.ts</code> heißt.</li>
+    <li><strong>Entwicklung und Produktion:</strong> Lokal startet <code>tsx watch</code> (automatischer Neustart). Im Container wird mit <code>tsc</code> nach <code>dist/</code> kompiliert und mit <code>node dist/index.js</code> gestartet.</li>
+  </ul>
+
+  <h2 id="frontend">5. Frontend</h2>
+  <ul>
+    <li><strong>Aufbau:</strong> Eine kleine Hülle zeigt drei Tabs: Vocabulary, Quiz und Documentation. Jede Ansicht ist eine eigene Standalone-Komponente. Der gewählte Tab steht im URL-Hash (<code>#quiz</code>), sodass ein Neuladen oder ein weitergegebener Link dieselbe Ansicht öffnet.</li>
+    <li><strong>Zustand:</strong> Die Komponenten halten ihren Zustand in Angular-Signals. Die Vokabelliste lädt nach jeder Änderung neu von der API.</li>
+    <li><strong>HTTP-Zugriff:</strong> <code>vocabulary.service.ts</code> kapselt alle Aufrufe (<code>getAll</code>, <code>add</code>, <code>update</code>, <code>remove</code>) über den Angular-<code>HttpClient</code>.</li>
+    <li><strong>Keine externen Ressourcen:</strong> Es werden keine zusätzlichen Bibliotheken, Schriften oder CDN-Dateien geladen. Die Anwendung ruft ausschließlich das eigene Backend auf.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <ul>
+    <li>Multiple Choice mit vier Antworten, in den Richtungen Englisch→Deutsch, Deutsch→Englisch oder gemischt. Eine Runde hat bis zu 10 Fragen und endet mit einer Auswertung samt Liste der falsch beantworteten Wörter.</li>
+    <li>Das Quiz läuft komplett im Frontend. Es nutzt denselben Endpunkt <code>GET /api/vocabulary</code> wie die Liste, braucht keine Backend-Änderung und speichert nichts.</li>
+    <li>Falsche Antwortoptionen stammen aus anderen Wörtern der Liste. Wörter mit gleicher Übersetzung (zum Beispiel <em>lack</em> und <em>shortage</em>, beide „Mangel") gelten alle als richtig und erscheinen nie als falsche Option.</li>
+    <li>Die Fragenlogik ist eine reine Funktion (<code>quiz-logic.ts</code>) mit Unit-Tests. Die Komponente kümmert sich nur um Zustand und Darstellung.</li>
+    <li>Bedienung per Tastatur: Die Tasten 1 bis 4 wählen eine Antwort. Danach springt der Fokus auf „Next question", sodass Enter weiterführt.</li>
+  </ul>
+
+  <h2 id="docker">6. Docker-Aufbau</h2>
+  <h3>Dockerfiles (Multi-Stage-Builds)</h3>
+  <p>Beide Dockerfiles bestehen aus zwei Stufen. Die <strong>Build-Stufe</strong> enthält Node.js und alle Entwicklungsabhängigkeiten, die <strong>Laufzeit-Stufe</strong> enthält nur, was zum Ausführen nötig ist. Dadurch sind die fertigen Images klein und enthalten weder Quellcode noch Build-Werkzeuge.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Build-Stufe</th><th>Laufzeit-Stufe</th></tr></thead>
+      <tbody>
+        <tr><td>Backend</td><td><code>node:24-alpine</code>: <code>npm ci</code>, dann <code>tsc</code></td><td><code>node:24-alpine</code>: <code>npm ci --omit=dev</code>, nur <code>dist/</code> kopiert, Start mit <code>node</code></td></tr>
+        <tr><td>Frontend</td><td><code>node:24-alpine</code>: <code>npm ci</code>, dann <code>ng build</code></td><td><code>nginx:alpine</code>: nur die gebauten statischen Dateien</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul>
+    <li><strong>Build-Kontext ist der Hauptordner des Repositorys</strong> (<code>context: .</code>), weil die beiden Workspaces eine gemeinsame <code>package-lock.json</code> im Hauptordner nutzen. Die Dockerfiles liegen trotzdem in <code>backend/</code> und <code>frontend/</code>.</li>
+    <li><strong>Layer-Caching:</strong> Zuerst werden nur die <code>package.json</code>-Dateien und die Lock-Datei kopiert und die Abhängigkeiten installiert, erst danach der Quellcode. Solange sich die Abhängigkeiten nicht ändern, wird der langsame <code>npm ci</code>-Schritt aus dem Cache genommen.</li>
+  </ul>
+
+  <h3>docker-compose.yml</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Dienst</th><th>Image / Build</th><th>Port (Host:Container)</th><th>Besonderheiten</th></tr></thead>
+      <tbody>
+        <tr><td><code>db</code></td><td><code>postgres:16-alpine</code></td><td>5432:5432</td><td>Healthcheck, Volume, <code>init.sql</code> eingebunden</td></tr>
+        <tr><td><code>backend</code></td><td>Build aus <code>backend/Dockerfile</code></td><td>3000:3000</td><td><code>DB_HOST=db</code>, wartet auf gesunde Datenbank</td></tr>
+        <tr><td><code>frontend</code></td><td>Build aus <code>frontend/Dockerfile</code></td><td>4200:80</td><td>startet nach dem Backend</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul>
+    <li><strong>Healthcheck:</strong> Die Datenbank gilt als gesund, sobald <code>pg_isready</code> erfolgreich ist (alle 3 Sekunden, bis zu 20 Versuche).</li>
+    <li><strong>Startreihenfolge:</strong> Das Backend nutzt <code>depends_on</code> mit <code>condition: service_healthy</code> und startet erst, wenn die Datenbank Verbindungen annimmt. Beim Frontend regelt <code>depends_on</code> nur die Reihenfolge, denn nginx braucht das Backend zum Starten nicht.</li>
+    <li><strong>Neustart-Regel:</strong> <code>restart: unless-stopped</code> startet die Container nach einem Absturz oder einem Neustart von Docker neu.</li>
+    <li><strong>Automatischer Build:</strong> Weil <code>build:</code> angegeben ist, baut <code>docker-compose up</code> fehlende Images beim ersten Start selbst. Nach Codeänderungen ist <code>docker-compose up --build</code> nötig.</li>
+  </ul>
+
+  <h2 id="config">7. Konfiguration</h2>
+  <p>Konfiguriert wird über Umgebungsvariablen. Alle haben Standardwerte, sodass die lokale Entwicklung ohne weitere Einstellungen funktioniert.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Variable</th><th>Standard</th><th>In Docker gesetzt</th></tr></thead>
+      <tbody>
+        <tr><td><code>DB_HOST</code></td><td><code>localhost</code></td><td><code>db</code> (Compose-Dienstname)</td></tr>
+        <tr><td><code>DB_PORT</code></td><td><code>5432</code></td><td>–</td></tr>
+        <tr><td><code>DB_NAME</code></td><td><code>okr_app</code></td><td>–</td></tr>
+        <tr><td><code>DB_USER</code></td><td><code>okr_app</code></td><td>–</td></tr>
+        <tr><td><code>DB_PASSWORD</code></td><td><code>okr_app</code></td><td>–</td></tr>
+        <tr><td><code>PORT</code></td><td><code>3000</code></td><td>–</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Der Datenbank-Container nutzt <code>POSTGRES_DB</code>, <code>POSTGRES_USER</code> und <code>POSTGRES_PASSWORD</code> (alle <code>okr_app</code>).</p>
+  <p><strong>Zwei Betriebsarten:</strong></p>
+  <ul>
+    <li><strong>Docker (empfohlen):</strong> <code>docker-compose up</code> startet alle drei Dienste.</li>
+    <li><strong>Lokale Entwicklung:</strong> <code>docker-compose up -d db</code> startet nur die Datenbank. Backend (<code>npm run backend:up</code>) und Frontend (<code>npm run frontend:up</code>) laufen direkt auf dem Rechner. Beide Betriebsarten nutzen dieselben Ports und dürfen nicht gleichzeitig laufen.</li>
+  </ul>
+
+  <h2 id="tests">8. Tests</h2>
+  <h3>Was ist ein Unit-Test?</h3>
+  <p>Ein <strong>Unit-Test</strong> ist ein kleines Stück Code, das ein anderes Stück Code automatisch prüft. Er ruft eine Funktion oder Komponente mit festen Eingaben auf und vergleicht das Ergebnis mit dem erwarteten. Stimmt es nicht, schlägt der Test fehl. Der Nutzen liegt vor allem bei späteren Änderungen: Wer den Code ändert, führt die Tests aus und sieht sofort, ob etwas kaputtgegangen ist, ohne die Anwendung von Hand durchzuklicken.</p>
+
+  <h3>Werkzeug und Ausführung</h3>
+  <p>Die Tests laufen mit Vitest, eingebunden über die Angular-CLI (<code>ng test</code>). Die Komponenten werden in einer simulierten Browser-Umgebung (jsdom) ausgeführt, ein echter Browser ist nicht nötig.</p>
+  <pre class="diagram" aria-label="Befehl zum Ausführen der Tests">cd frontend
+npx ng test --watch=false</pre>
+  <p>Am Ende steht eine Zusammenfassung wie <code>Tests 9 passed (9)</code>. Ohne <code>--watch=false</code> bleibt der Testlauf offen und startet bei jeder Codeänderung neu. Die Tests sind nicht Teil des Docker-Builds.</p>
+
+  <h3>Vorhandene Tests (9)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Datei</th><th>Test</th><th>Prüft</th></tr></thead>
+      <tbody>
+        <tr><td><code>quiz/quiz-logic.spec.ts</code></td><td>Optionen</td><td>Eine Frage hat genau 4 verschiedene Antworten, genau eine davon ist richtig.</td></tr>
+        <tr><td></td><td>Richtungen</td><td>Bei Englisch→Deutsch gibt es nur englische Fragen, bei Deutsch→Englisch nur deutsche.</td></tr>
+        <tr><td></td><td>Gleiche Übersetzung</td><td>Haben zwei Wörter dieselbe Übersetzung („Mangel"), gelten beide als richtig, und das andere erscheint nie als falsche Option.</td></tr>
+        <tr><td></td><td>Keine Wiederholung</td><td>Dieselbe Frage kommt in einer Runde nie zweimal vor.</td></tr>
+        <tr><td></td><td>Wenige Wörter</td><td>Gibt es weniger Wörter als Fragen, sinkt die Zahl der Fragen entsprechend.</td></tr>
+        <tr><td></td><td>Groß-/Kleinschreibung</td><td>Die Antwortprüfung unterscheidet nicht zwischen Groß- und Kleinschreibung.</td></tr>
+        <tr><td><code>app.spec.ts</code></td><td>App startet</td><td>Die Komponente lässt sich erzeugen.</td></tr>
+        <tr><td></td><td>Titel</td><td>Die Seite zeigt „English Vocabulary Trainer".</td></tr>
+        <tr><td></td><td>Tabs</td><td>Die Ansicht „Vocabulary" erscheint zuerst, der Wechsel auf „Quiz" und „Documentation" funktioniert, und der Tab steht im URL-Hash.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Wie die Tests aufgebaut sind</h3>
+  <ul>
+    <li><strong>Feste Zufallszahlen:</strong> Das Quiz würfelt Fragen und Antworten zufällig. Damit die Tests bei jedem Lauf dasselbe Ergebnis liefern, bekommt die Fragenlogik in den Tests einen Zufallsgenerator mit festem Startwert. So sind die Tests reproduzierbar und werden nicht mal grün und mal rot.</li>
+    <li><strong>Reine Funktion:</strong> <code>buildQuestions</code> in <code>quiz-logic.ts</code> hat keinen Zustand und greift weder auf das Netzwerk noch auf Angular zu. Dadurch lässt sie sich mit wenigen Zeilen testen. Die Komponente <code>quiz.ts</code> enthält nur Zustand und Darstellung.</li>
+  </ul>
+
+  <h3>Grenzen</h3>
+  <ul>
+    <li>Für das Backend gibt es keine Unit-Tests und im Repository keine automatisierten Browser-Tests.</li>
+    <li>Tests pflegen sich nicht von selbst: Ein früherer Test erwartete noch den alten Seitentitel „Tasks" und war damit veraltet, was erst beim Ausführen auffiel.</li>
+    <li>Zusätzlich wurde der Gesamtablauf während der Entwicklung von Hand geprüft: Start per <code>docker-compose up</code>, alle API-Endpunkte, das Quiz im echten Browser. Die Details stehen in <code>TECHNICAL_DESCRIPTION.md</code>, Abschnitt 9.2.</li>
+  </ul>
+
+  <h2 id="limits">9. Bekannte Einschränkungen</h2>
+  <ul>
+    <li><strong>Zugangsdaten im Klartext:</strong> Die Passwörter in <code>docker-compose.yml</code> und die Standardwerte im Code sind nur für die lokale Entwicklung gedacht. Für einen echten Betrieb gehören sie in Secrets oder eine <code>.env</code>-Datei außerhalb des Repositorys.</li>
+    <li><strong>Feste API-URL:</strong> <code>http://localhost:3000</code> steht fest im Frontend-Code. Das funktioniert, solange Browser und Docker auf demselben Rechner laufen. Für einen Betrieb auf einem Server wäre ein nginx-Reverse-Proxy (<code>/api</code> → Backend) mit relativer URL die sauberere Lösung.</li>
+    <li><strong>Keine Authentifizierung:</strong> Jeder, der die API erreicht, kann Einträge lesen und ändern. CORS ist für alle Origins offen.</li>
+    <li><strong>Datenbank-Port veröffentlicht:</strong> Port 5432 ist zu Entwicklungszwecken auf dem Host erreichbar. Im Betrieb sollte er nicht veröffentlicht werden.</li>
+    <li><strong>Eingeschränkte Tests:</strong> Es gibt Unit-Tests für die Quiz-Logik und die App-Hülle, aber keine für das Backend und keine automatisierten Browser-Tests im Repository.</li>
+  </ul>
+</article>
